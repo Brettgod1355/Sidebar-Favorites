@@ -35,11 +35,3 @@ brand pages on 2026-10-04 and only scaled down, never recoloured or redrawn:
 Discord and the Discord logo are trademarks of Discord Inc.; GitHub and the Invertocat are
 trademarks of GitHub, Inc. They are used only to link to this plugin's own Discord server and GitHub
 repository, and imply no endorsement by either company.
-
-## Gradle wrapper
-
-The wrapper scripts, JAR, and properties originate from the RuneLite example
-plugin, commit `5370caa0f5f6a5bba4fbb42931722ca535ad3fd5`, via Sidebar Organizer.
-Gradle is licensed under Apache 2.0; see `licenses/Apache-2.0.txt` and the notices
-retained in the scripts and wrapper. This development tooling is not included
-in the plugin JAR.
