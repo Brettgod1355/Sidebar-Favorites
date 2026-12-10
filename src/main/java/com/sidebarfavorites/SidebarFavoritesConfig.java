@@ -64,8 +64,12 @@ public interface SidebarFavoritesConfig extends Config
         }
     }
 
+    /**
+     * Hidden from 1.0.6: since RuneLite 1.13.10 players drag sidebar icons themselves, and RuneLite keeps a button's
+     * place once it has one. The saved choice still decides where the star first appears.
+     */
     @ConfigItem(keyName = POSITION, name = "Sidebar position",
-        description = "Place the Favorites star at the top or bottom of sidebar panel icons", position = 0)
+        description = "Where the Favorites star first appears among the sidebar icons", position = 0, hidden = true)
     default SidebarPosition sidebarPosition()
     {
         return SidebarPosition.BOTTOM;

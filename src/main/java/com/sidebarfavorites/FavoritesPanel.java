@@ -32,7 +32,6 @@ import javax.swing.DefaultListModel;
 import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
-import javax.swing.JComboBox;
 import net.runelite.client.config.Keybind;
 import javax.swing.JLabel;
 import javax.swing.JList;
@@ -83,8 +82,6 @@ final class FavoritesPanel extends PluginPanel
     private Favorites saved = Favorites.empty();
     private boolean settingsOpen;
     private boolean syncing;
-    private final JComboBox<SidebarFavoritesConfig.SidebarPosition> position =
-        new JComboBox<>(SidebarFavoritesConfig.SidebarPosition.values());
     private final JCheckBox instructions = new JCheckBox("Show instructions");
     private final JCheckBox hotkeysClose = new JCheckBox("Hotkeys also close");
     private final JCheckBox updateMessage = new JCheckBox("Say when updated");
@@ -297,12 +294,12 @@ final class FavoritesPanel extends PluginPanel
         Map<String, PanelCatalog.Entry> byId = new HashMap<>();
         for (PanelCatalog.Entry entry : panels)
         {
-            byId.put(entry.id, entry);
+            byId.put(PanelCatalog.key(entry.id), entry);
         }
         List<FavoritesList.Row> rows = new ArrayList<>();
         for (Favorites.Entry favorite : favorites.entries())
         {
-            PanelCatalog.Entry entry = byId.get(favorite.id);
+            PanelCatalog.Entry entry = byId.get(PanelCatalog.key(favorite.id));
             rows.add(new FavoritesList.Row(favorite.id, favorite.title,
                 entry == null ? null : entry.icon, entry != null && entry.available));
             rows.get(rows.size() - 1).hotkey = favorite.hotkey.toString();
@@ -323,8 +320,6 @@ final class FavoritesPanel extends PluginPanel
     void configure(BiConsumer<String, Object> setting, BiConsumer<String, Keybind> bind)
     {
         JPanel settings = container(new GridLayout(0, 1, 0, 6));
-        settings.add(label("Sidebar position"));
-        settings.add(position);
         instructions.setOpaque(false);
         settings.add(instructions);
         settings.add(label("Open Favorites hotkey"));
@@ -340,10 +335,6 @@ final class FavoritesPanel extends PluginPanel
         JPanel settingsPage = container(new BorderLayout());
         settingsPage.add(settings, BorderLayout.NORTH);
         body.add(scroll(settingsPage), "settings");
-        position.addActionListener(event ->
-        {
-            if (!syncing) { setting.accept(SidebarFavoritesConfig.POSITION, position.getSelectedItem()); }
-        });
         instructions.addActionListener(event ->
         {
             if (!syncing) { setting.accept(SidebarFavoritesConfig.SHOW_INSTRUCTIONS, instructions.isSelected()); }
@@ -372,7 +363,6 @@ final class FavoritesPanel extends PluginPanel
         syncing = true;
         try
         {
-            position.setSelectedItem(config.sidebarPosition());
             instructions.setSelected(config.showInstructions());
             hotkeysClose.setSelected(config.hotkeysClose());
             updateMessage.setSelected(config.updateMessage());
@@ -403,7 +393,8 @@ final class FavoritesPanel extends PluginPanel
         String selected = available.getSelectedValue() == null ? null : available.getSelectedValue().id;
         String query = search.getText().trim().toLowerCase(Locale.ROOT);
         availableModel.clear();
-        panels.stream().filter(entry -> entry.available && !saved.contains(entry.id)
+        panels.stream().filter(entry -> entry.available
+            && saved.entries().stream().noneMatch(favorite -> PanelCatalog.same(favorite.id, entry.id))
             && entry.title.toLowerCase(Locale.ROOT).contains(query))
             .sorted(Comparator.comparing(entry -> entry.title, String.CASE_INSENSITIVE_ORDER))
             .forEach(entry ->

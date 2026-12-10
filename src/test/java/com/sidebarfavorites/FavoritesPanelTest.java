@@ -42,6 +42,29 @@ public class FavoritesPanelTest
     }
 
     @Test
+    public void favoritesSavedWithATooltipMatchTheirPanelByClass() throws Exception
+    {
+        SwingUtilities.invokeAndWait(() ->
+        {
+            FavoritesPanel panel = new FavoritesPanel(() -> {}, id -> {}, id -> {},
+                id -> {}, (id, gap) -> {}, () -> {});
+            // 1.0.5 saved "class\ntooltip"; the 1.13.10 sidebar lists the class alone.
+            panel.update(Favorites.empty().add("com.a.AlphaPanel\nAlpha", "Alpha"), Arrays.asList(
+                new PanelCatalog.Entry("com.a.AlphaPanel", "Alpha", null, true),
+                new PanelCatalog.Entry("com.b.BetaPanel", "Beta", null, true)), true, null);
+            FavoritesList list = find(panel, FavoritesList.class);
+            assertTrue(list.getModel().getElementAt(0).available);
+            assertEquals("Alpha", list.getModel().getElementAt(0).title);
+            button(panel, "Add").doClick();
+            JTextField search = find(panel, JTextField.class);
+            search.setText("Alpha");
+            assertFalse(button(panel, "Add selected").isEnabled());
+            search.setText("Beta");
+            assertTrue(button(panel, "Add selected").isEnabled());
+        });
+    }
+
+    @Test
     public void unavailableFavoriteIsKeptAndCanBeRemoved() throws Exception
     {
         SwingUtilities.invokeAndWait(() ->
@@ -117,10 +140,8 @@ public class FavoritesPanelTest
             panel.configure(writes::put, (id, key) -> {});
             panel.syncSettings(new SidebarFavoritesConfig() {});
             assertTrue(writes.isEmpty());
-            javax.swing.JComboBox<?> position = find(panel, javax.swing.JComboBox.class);
-            assertEquals(SidebarFavoritesConfig.SidebarPosition.BOTTOM, position.getSelectedItem());
-            position.setSelectedItem(SidebarFavoritesConfig.SidebarPosition.TOP);
-            assertEquals(SidebarFavoritesConfig.SidebarPosition.TOP, writes.get(SidebarFavoritesConfig.POSITION));
+            // From 1.0.6 RuneLite places sidebar icons itself, so there is no position control.
+            assertNull(find(panel, javax.swing.JComboBox.class));
             find(panel, javax.swing.JCheckBox.class).doClick();
             assertEquals(false, writes.get(SidebarFavoritesConfig.SHOW_INSTRUCTIONS));
             javax.swing.JCheckBox hotkeysClose = checkBox(panel, "Hotkeys also close");

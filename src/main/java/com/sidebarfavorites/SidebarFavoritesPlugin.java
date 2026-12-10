@@ -97,7 +97,9 @@ public class SidebarFavoritesPlugin extends Plugin
             panel.configure(
                 (key, value) -> withSession(session, () -> saveSetting(key, value)),
                 (id, key) -> withSession(session, () -> edit(favorites -> favorites.bind(id, key, config.openHotkey()))));
-            catalog = new PanelCatalog(panel.getWrappedPanel());
+            // RuneLite finds a sidebar panel by its id, which for a Hub panel is its class name.
+            catalog = new PanelCatalog(panel.getWrappedPanel(),
+                id -> toolbar.openPanel(NavigationButton.builder().id(id).build()));
             navigation = NavigationButton.builder().tooltip("Sidebar Favorites")
                 .priority(config.sidebarPosition().priority()).icon(icon()).panel(panel).build();
             toolbar.addNavigation(navigation);
@@ -135,18 +137,6 @@ public class SidebarFavoritesPlugin extends Plugin
         PanelCatalog.requireEdt();
         if (!active)
         {
-            return;
-        }
-        int priority = config.sidebarPosition().priority();
-        if (navigation.getPriority() != priority)
-        {
-            // Replace only our own button using the public toolbar API.
-            toolbar.removeNavigation(navigation);
-            navigation = NavigationButton.builder().tooltip("Sidebar Favorites")
-                .priority(priority).icon(navigation.getIcon()).panel(panel).build();
-            toolbar.addNavigation(navigation);
-            // Read the catalog after the queued remove/add operations finish.
-            scheduleRefresh();
             return;
         }
         long revision = settingsRevision.get();
@@ -200,7 +190,8 @@ public class SidebarFavoritesPlugin extends Plugin
         for (Favorites.Entry favorite : favorites.entries())
         {
             Keybind key = favorite.hotkey;
-            boolean available = entries.stream().anyMatch(entry -> entry.id.equals(favorite.id) && entry.available);
+            boolean available = entries.stream()
+                .anyMatch(entry -> PanelCatalog.same(entry.id, favorite.id) && entry.available);
             if (available && !Keybind.NOT_SET.equals(key) && !key.equals(config.openHotkey()) && counts.get(key) == 1)
             {
                 next.put(key, favorite.id);
@@ -222,8 +213,7 @@ public class SidebarFavoritesPlugin extends Plugin
                     {
                         if (settingsRevision.get() != revision) { return; }
                         if (closeIfShowing(() -> catalog.isOpen(entry.getValue()))) { return; }
-                        // Reveal the sidebar through our own button before selecting the target.
-                        toolbar.openPanel(navigation);
+                        // Opening through ClientToolbar also reveals a hidden sidebar.
                         open(entry.getValue());
                     }));
                 }
@@ -286,6 +276,14 @@ public class SidebarFavoritesPlugin extends Plugin
         }
         try
         {
+            for (Favorites.Entry saved : store.favorites().entries())
+            {
+                if (PanelCatalog.same(saved.id, id))
+                {
+                    refresh(saved.title + " is already a favorite.");
+                    return;
+                }
+            }
             for (PanelCatalog.Entry entry : catalog.entries())
             {
                 if (entry.id.equals(id) && entry.available)
@@ -312,7 +310,7 @@ public class SidebarFavoritesPlugin extends Plugin
         {
             if (!catalog.open(id))
             {
-                refresh("That panel is unavailable or cannot be identified uniquely. Your favorite is still saved.");
+                refresh("That panel is unavailable or cannot be opened from Favorites. Your favorite is still saved.");
             }
         }
         catch (IllegalStateException ex)
@@ -377,7 +375,6 @@ public class SidebarFavoritesPlugin extends Plugin
     {
         if (SidebarFavoritesConfig.GROUP.equals(event.getGroup())
             && (SidebarFavoritesConfig.FAVORITES.equals(event.getKey())
-                || SidebarFavoritesConfig.POSITION.equals(event.getKey())
                 || SidebarFavoritesConfig.SHOW_INSTRUCTIONS.equals(event.getKey())
                 || SidebarFavoritesConfig.HOTKEYS_CLOSE.equals(event.getKey())
                 || SidebarFavoritesConfig.UPDATE_MESSAGE.equals(event.getKey())
@@ -399,6 +396,8 @@ public class SidebarFavoritesPlugin extends Plugin
     public void onPluginChanged(PluginChanged event)
     {
         scheduleRefresh();
+        // A plugin that adds its button from its own invokeLater reaches the sidebar one turn later.
+        SwingUtilities.invokeLater(this::scheduleRefresh);
     }
 
     /**

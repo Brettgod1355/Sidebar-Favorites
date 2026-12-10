@@ -8,16 +8,17 @@ Keep the RuneLite panels you use most in one convenient list. Add favorites,
 arrange them your way, and open a panel with a click or a custom hotkey.
 
 Look for the **gold star** on the sidebar. It starts at the bottom so you always
-know where to find it, with a setting to move it to the top.
+know where to find it; drag it anywhere in RuneLite's sidebar, like any other icon,
+and RuneLite keeps it there.
 
-![Main favorites list showing plugin icons, names, saved hotkeys, and a scrollbar](https://raw.githubusercontent.com/Brettgod1355/Sidebar-Favorites/main/docs/images/favorites-main.png)
+![Main favorites list showing panel names, saved hotkeys, and a scrollbar](https://raw.githubusercontent.com/Brettgod1355/Sidebar-Favorites/main/docs/images/favorites-main.png)
 
 ## Build your list
 
 Click **Add**, search for a panel, and click its green **+**. The picker stays
 open so you can add several favorites in one go. Click **Back** when you're done.
 
-Your list shows each plugin's icon, name, and assigned hotkey. Click a favorite
+Your list shows each panel's name and assigned hotkey. Click a favorite
 to open its original panel; use the gold star or your Open Favorites hotkey to return.
 Long lists scroll automatically.
 
@@ -44,7 +45,6 @@ settings shown in RuneLite's plugin configuration, so you can use either interfa
 
 | Setting | What it does | Default |
 | --- | --- | --- |
-| **Sidebar position** | Place the gold star at the top or bottom of sidebar panel icons. | Bottom |
 | **Show instructions** | Hide the help text to leave more room for favorites. | On |
 | **Open Favorites hotkey** | Open your favorites list with a custom shortcut. | Not set |
 | **Hotkeys also close** | Press a shortcut again to close the panel it opened. Turn off to have shortcuts only open panels. | On |
@@ -59,7 +59,7 @@ after clicking inside a panel, click the game before pressing a shortcut again.
 To hide the whole sidebar, use RuneLite's own **Sidebar toggle key** (Ctrl+F11 by default).
 Choose bindings that don't conflict with your other plugins.
 
-![Settings view with sidebar position, instructions toggle, and customizable Open Favorites hotkey](https://raw.githubusercontent.com/Brettgod1355/Sidebar-Favorites/main/docs/images/favorites-settings.png)
+![Settings view with the instructions toggle and customizable Open Favorites hotkey](https://raw.githubusercontent.com/Brettgod1355/Sidebar-Favorites/main/docs/images/favorites-settings.png)
 
 ## Saved the way you left it
 
@@ -73,7 +73,11 @@ Removing a favorite also removes its hotkey.
 - Favorites opens existing sidebar panels. It does **not rearrange RuneLite's native sidebar icons**.
 - The Add picker lists enabled plugins with available sidebar panels. Plugins without
   panels and utility buttons cannot be added.
-- Top and Bottom are priority preferences. Another icon with the same priority can affect the exact position.
+- The **Sidebar position** setting is gone since 1.0.6: RuneLite 1.13.10 lets you drag sidebar icons and keeps
+  each one where you put it. A Top choice made before still decides where the star first appears.
+- RuneLite 1.13.10's new sidebar does not let other plugins see panel icons, so favorites
+  show names only. Panels added before 1.13.10 keep the names they were saved with; newer
+  ones are named after RuneLite's own buttons or, for Plugin Hub panels, after the panel itself.
 - After an update, one line in game chat says what's new, once, if you have saved favorites.
   Turn off **Say when updated** to never see it.
 - Duplicate shortcut assignments within Favorites are rejected. If a conflicting main

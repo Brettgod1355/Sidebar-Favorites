@@ -29,19 +29,28 @@ import java.awt.Component;
 import java.awt.Container;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Consumer;
 import javax.swing.Icon;
-import javax.swing.JTabbedPane;
 import javax.swing.SwingUtilities;
 import net.runelite.client.ui.PluginPanel;
-import net.runelite.client.ui.laf.RuneLiteTabbedPaneUI;
 
-/** Discovers tabs through public Swing APIs. The only write selects an existing tab. */
+/**
+ * Reads RuneLite's sidebar (1.13.10 and later) through public Swing APIs: each plugin panel is a
+ * child of the sidebar, and only the open one is visible. It never changes the sidebar itself;
+ * opening goes through ClientToolbar.openPanel, which RuneLite looks up by the panel's id.
+ */
 final class PanelCatalog
 {
+    static final String SIDEBAR = "net.runelite.client.ui.Sidebar";
+
     static final class Entry
     {
         final String id;
@@ -58,115 +67,233 @@ final class PanelCatalog
         }
     }
 
-    private final Component ownPanel;
+    /** Names for RuneLite's own panels, as their sidebar buttons say. Anything else is named from its class. */
+    private static final Map<String, String> CORE_TITLES;
 
-    PanelCatalog(Component ownPanel)
+    static
+    {
+        Map<String, String> titles = new HashMap<>();
+        String core = "net.runelite.client.plugins.";
+        titles.put(core + "config.TopLevelConfigPanel", "Configuration");
+        titles.put(core + "devtools.DevToolsPanel", "Developer Tools");
+        titles.put(core + "grandexchange.GrandExchangePanel", "Grand Exchange");
+        titles.put(core + "hiscore.HiscorePanel", "Hiscore");
+        titles.put(core + "info.InfoPanel", "Info");
+        titles.put(core + "jagexauth.JagexAuthPanel", "Jagex Accounts");
+        titles.put(core + "kourendlibrary.KourendLibraryPanel", "Kourend Library");
+        titles.put(core + "loottracker.LootTrackerPanel", "Loot Tracker");
+        titles.put(core + "notes.NotesPanel", "Notes");
+        titles.put(core + "party.PartyPanel", "Party");
+        titles.put(core + "screenmarkers.ui.ScreenMarkerPluginPanel", "Screen Markers");
+        titles.put(core + "skillcalculator.SkillCalculatorPanel", "Skill Calculator");
+        titles.put(core + "timetracking.TimeTrackingPanel", "Time Tracking");
+        titles.put(core + "worldhopper.WorldSwitcherPanel", "World Switcher");
+        titles.put(core + "xptracker.XpPanel", "XP Tracker");
+        CORE_TITLES = Collections.unmodifiableMap(titles);
+    }
+
+    private final Component ownPanel;
+    private final Consumer<String> openById;
+    private final String sidebarClass;
+    /** Panels RuneLite ignored an open for: their button has its own id, which only reflection could read. */
+    private final Set<String> unopenable = new HashSet<>();
+
+    /**
+     * @param ownPanel this plugin's wrapped panel, which RuneLite adds to the sidebar
+     * @param openById opens the sidebar on the panel with this id, through ClientToolbar
+     */
+    PanelCatalog(Component ownPanel, Consumer<String> openById)
+    {
+        this(ownPanel, openById, SIDEBAR);
+    }
+
+    PanelCatalog(Component ownPanel, Consumer<String> openById, String sidebarClass)
     {
         this.ownPanel = ownPanel;
+        this.openById = openById;
+        this.sidebarClass = sidebarClass;
+    }
+
+    /**
+     * The part of a favorite's id that names its panel. Favorites saved before RuneLite 1.13.10
+     * also carry the sidebar tooltip after a line break; the new sidebar has no readable tooltip,
+     * and gives every panel class at most one place, so the class alone identifies a panel.
+     */
+    static String key(String id)
+    {
+        int end = id.indexOf('\n');
+        return end < 0 ? id : id.substring(0, end);
+    }
+
+    static boolean same(String a, String b)
+    {
+        return key(a).equals(key(b));
     }
 
     List<Entry> entries()
     {
-        JTabbedPane pane = pane();
         Map<String, Entry> entries = new LinkedHashMap<>();
-        for (int index = 0; index < pane.getTabCount(); index++)
+        for (Component child : sidebar().getComponents())
         {
-            Entry entry = read(pane, index);
-            if (entry == null)
+            PluginPanel panel = panelOf(child);
+            if (panel == null)
             {
                 continue;
             }
-            if (entries.containsKey(entry.id))
-            {
-                // Identical class + tooltip is ambiguous; never guess which panel to open.
-                entries.put(entry.id, new Entry(entry.id, entry.title, entry.icon, false));
-            }
-            else
-            {
-                entries.put(entry.id, entry);
-            }
+            String id = panel.getClass().getName();
+            // Two panels of one class could only come from custom ids; never guess which to open.
+            boolean available = !entries.containsKey(id) && !unopenable.contains(id);
+            entries.put(id, new Entry(id, title(id), null, available));
         }
-        return new ArrayList<>(entries.values());
+        return distinctTitles(new ArrayList<>(entries.values()));
+    }
+
+    /** Names shared by several panels get the panel's package added, so the picker rows differ. */
+    private static List<Entry> distinctTitles(List<Entry> entries)
+    {
+        Map<String, Integer> counts = new HashMap<>();
+        for (Entry entry : entries)
+        {
+            counts.merge(entry.title, 1, Integer::sum);
+        }
+        List<Entry> result = new ArrayList<>(entries.size());
+        for (Entry entry : entries)
+        {
+            String title = entry.title;
+            int end = entry.id.lastIndexOf('.');
+            if (counts.get(title) > 1 && end > 0)
+            {
+                title = title + " (" + entry.id.substring(entry.id.lastIndexOf('.', end - 1) + 1, end) + ")";
+            }
+            result.add(new Entry(entry.id, title, entry.icon, entry.available));
+        }
+        return result;
     }
 
     boolean open(String id)
     {
-        JTabbedPane pane = pane();
-        Component match = find(pane, id);
-        if (match == null || !pane.isVisible())
+        Component match = find(sidebar(), id);
+        if (match == null)
         {
             return false;
         }
-        // Resolve at click time: tab indexes change when plugins are enabled/disabled.
-        pane.setSelectedComponent(match);
-        return true;
+        openById.accept(key(id));
+        // RuneLite shows the sidebar and the panel at once. Another panel RuneLite has just added can still be
+        // visible until its next layout, so this checks the target alone, not that it is the only one showing.
+        if (match.getParent() != null && match.getParent().isVisible() && match.isVisible())
+        {
+            return true;
+        }
+        unopenable.add(key(id));
+        return false;
     }
 
     /** True while the sidebar is showing this favorite's panel. */
     boolean isOpen(String id)
     {
-        JTabbedPane pane = pane();
-        Component match = find(pane, id);
-        return match != null && pane.isVisible() && pane.getSelectedComponent() == match;
+        Container sidebar = sidebar();
+        Component match = find(sidebar, id);
+        return match != null && shown(sidebar) == match;
     }
 
     /** True while the sidebar is showing this plugin's own panel. */
     boolean isOwnOpen()
     {
-        JTabbedPane pane = pane();
-        return pane.isVisible() && pane.getSelectedComponent() == ownPanel;
+        return shown(sidebar()) == ownPanel;
     }
 
-    private Component find(JTabbedPane pane, String id)
+    /** The one panel the sidebar shows, or null while it shows none or only its buttons. */
+    private Component shown(Container sidebar)
     {
-        Component match = null;
-        for (int index = 0; index < pane.getTabCount(); index++)
+        if (!sidebar.isVisible())
         {
-            Entry entry = read(pane, index);
-            if (entry != null && entry.id.equals(id))
+            return null;
+        }
+        Component shown = null;
+        for (Component child : sidebar.getComponents())
+        {
+            if (child.isVisible() && (child == ownPanel || panelOf(child) != null))
             {
-                if (match != null || !entry.available)
+                if (shown != null)
                 {
                     return null;
                 }
-                match = pane.getComponentAt(index);
+                shown = child;
+            }
+        }
+        return shown;
+    }
+
+    private Component find(Container sidebar, String id)
+    {
+        String key = key(id);
+        Component match = null;
+        for (Component child : sidebar.getComponents())
+        {
+            PluginPanel panel = panelOf(child);
+            if (panel != null && panel.getClass().getName().equals(key))
+            {
+                if (match != null)
+                {
+                    return null;
+                }
+                match = child;
             }
         }
         return match;
     }
 
-    private JTabbedPane pane()
+    /** The plugin panel a sidebar child wraps, or null for this plugin's own panel and anything else. */
+    private PluginPanel panelOf(Component child)
+    {
+        if (child == ownPanel)
+        {
+            return null;
+        }
+        PluginPanel panel = findPanel(child);
+        return panel != null && panel.getWrappedPanel() == child ? panel : null;
+    }
+
+    private Container sidebar()
     {
         requireEdt();
-        JTabbedPane pane = (JTabbedPane) SwingUtilities.getAncestorOfClass(JTabbedPane.class, ownPanel);
-        if (pane == null || pane.indexOfComponent(ownPanel) < 0
-            || pane.getTabPlacement() != JTabbedPane.RIGHT
-            || !(pane.getUI() instanceof RuneLiteTabbedPaneUI))
+        Container sidebar = ownPanel.getParent();
+        if (sidebar == null || !sidebarClass.equals(sidebar.getClass().getName()))
         {
             throw new IllegalStateException("The sidebar layout is not supported.");
         }
-        return pane;
+        return sidebar;
     }
 
-    private Entry read(JTabbedPane pane, int index)
+    static String title(String className)
     {
-        Component component = pane.getComponentAt(index);
-        if (component == ownPanel)
+        String known = CORE_TITLES.get(className);
+        if (known != null)
         {
-            return null;
+            return known;
         }
-        String title = pane.getToolTipTextAt(index);
-        PluginPanel panel = findPanel(component);
-        if (panel == null || title == null || title.trim().isEmpty() || title.length() > 1024)
+        String name = className.substring(className.lastIndexOf('.') + 1);
+        // An anonymous or local class (Outer$1, Outer$1Local) is named after the class around it.
+        String[] parts = name.split("\\$");
+        name = parts[0];
+        for (String part : parts)
         {
-            return null;
+            if (!part.isEmpty() && !Character.isDigit(part.charAt(0)))
+            {
+                name = part;
+            }
         }
-        String id = panel.getClass().getName() + "\n" + title;
-        if (id.length() > 2048)
+        if (name.isEmpty())
         {
-            return null;
+            name = className;
         }
-        return new Entry(id, title, pane.getIconAt(index), pane.isEnabledAt(index));
+        String bare = name.replaceFirst("((Plugin)?(Side)?Panel|Plugin)$", "");
+        if (!bare.isEmpty())
+        {
+            name = bare;
+        }
+        String spaced = name.replaceAll("(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", " ").trim();
+        return spaced.length() > 64 ? spaced.substring(0, 64) : spaced;
     }
 
     private static PluginPanel findPanel(Component root)

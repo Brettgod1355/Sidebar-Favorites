@@ -23,9 +23,11 @@ until explicitly confirmed. The footer fix also passed Java 11/17 CI in
 
 The test suite exercises saved order and JSON round trips, malformed/newer settings,
 stale edits across profile/configuration changes, and failed writes. Swing tests
-exercise the real RuneLite tabbed UI with wrapped/unwrapped plugin panels, tab
-removal/recreation, duplicate identities, disabled tabs, and correct selection
-without changing the delegate, tab order, or layout manager.
+exercise a stand-in for RuneLite 1.13.10's `Sidebar` (every panel a child, only the
+open one visible) with wrapped/unwrapped plugin panels, panel removal/recreation,
+duplicate identities, ids the toolbar does not know, favorites saved before 1.13.10,
+and opening without adding, removing or reordering the sidebar's children. The real
+`Sidebar` is package-private, so only a live client checks the real one.
 
 Additional tests cover the add/search picker, unavailable favorites, and local
 click/drag behavior. Headless drag tests invoke the plugin's own mouse listeners;
@@ -39,8 +41,7 @@ See the repository's Actions tab for the result of each commit.
 These checks still require a live RuneLite client. Results from Sidebar Organizer
 do not count as validation of this new plugin.
 
-- [ ] The gold star defaults to the bottom; Sidebar position switches it to Top and back immediately.
-- [ ] The position setting survives restart and follows configuration profile changes.
+- [ ] The gold star defaults to the bottom. *(Sidebar position was retired in 1.0.6; see below.)*
 - [ ] Assign/change/clear Open Favorites hotkey; verify opening from the game and login screen, and no handling after disabling the plugin.
 - [ ] With the client at the top of the screen, opening Favorites as the first panel after launch does not stretch the window.
 - [ ] Add favorites shows enabled plugins that have sidebar panels.
@@ -80,6 +81,20 @@ Live checks pending for this update:
 Saved favorites now use format version 2 with key codes and modifiers. Version 1
 is read without bindings and upgraded on the next edit. Older plugin versions
 will treat version 2 as unreadable rather than overwriting the saved list.
+
+## RuneLite 1.13.10 sidebar (1.0.6)
+
+RuneLite 1.13.10 replaced the tabbed sidebar, and 1.0.5 then showed every favorite as
+unavailable. Live checks pending for 1.0.6:
+- [ ] Favorites saved before the update show as available, with their saved names and no icons.
+- [ ] Clicking each favorite opens the correct panel, including after dragging icons to a new order in RuneLite's sidebar.
+- [ ] A favorite's hotkey opens its panel from a hidden sidebar (Ctrl+F11), from the icon strip, and from another panel; pressing it again closes the panel and leaves the icon strip.
+- [ ] The Add picker lists enabled panels by sensible names (Configuration, XP Tracker, Quest Helper, ...), and adding one saves it.
+- [ ] A panel whose icon is in RuneLite's overflow menu opens from its favorite.
+- [ ] Disabling a target plugin marks its favorite unavailable; re-enabling it makes it usable again.
+- [ ] Updating from 1.0.5 with saved favorites says "Sidebar Favorites updated to 1.0.6: ..." once in game chat after login.
+- [ ] The gear view has no Sidebar position control; a profile that chose Top before still gets the star at the top the first time 1.13.10 places it.
+- [ ] A DevTools "Add panel" test panel saved as a favorite says it cannot be opened, then shows as unavailable in Add.
 
 ## Current preview screenshots
 
